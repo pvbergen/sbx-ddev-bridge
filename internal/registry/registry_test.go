@@ -89,3 +89,38 @@ func TestPruneDropsOnlyGoneRoots(t *testing.T) {
 		t.Fatalf("second prune removed %+v", gone)
 	}
 }
+
+func TestNamesFollowDdevOverrides(t *testing.T) {
+	dir := project(t)
+	ddev := filepath.Join(dir, ".ddev")
+	if n, r := Names(dir); n != "p" || r != "p" {
+		t.Fatalf("plain: %q %q", n, r)
+	}
+	// Lexical order, the last name wins; files without a name don't count.
+	os.WriteFile(filepath.Join(ddev, "config.local.yaml"), []byte("name: 'p-wt'\n"), 0o644)
+	os.WriteFile(filepath.Join(ddev, "config.a.yaml"), []byte("name: p-a\n"), 0o644)
+	os.WriteFile(filepath.Join(ddev, "config.z.yaml"), []byte("php_version: \"8.3\"\n"), 0o644)
+	if n, r := Names(dir); n != "p-wt" || r != "p" {
+		t.Fatalf("overrides: %q %q", n, r)
+	}
+	// An override symlinked out of the project is not read.
+	outside := filepath.Join(t.TempDir(), "x.yaml")
+	os.WriteFile(outside, []byte("name: host-file\n"), 0o644)
+	os.Symlink(outside, filepath.Join(ddev, "config.zz.yaml"))
+	if n, _ := Names(dir); n != "p-wt" {
+		t.Fatalf("symlink out: %q", n)
+	}
+	if _, n, err := ValidateRoot(dir); err != nil || n != "p-wt" {
+		t.Fatalf("ValidateRoot: %q %v", n, err)
+	}
+}
+
+func TestApproveRefreshesName(t *testing.T) {
+	dir := project(t)
+	reg, _ := Load()
+	reg.Register(dir)
+	os.WriteFile(filepath.Join(dir, ".ddev", "config.local.yaml"), []byte("name: p-wt\n"), 0o644)
+	if p, _, err := reg.Approve(dir); err != nil || p.Name != "p-wt" {
+		t.Fatalf("approve: %+v %v", p, err)
+	}
+}

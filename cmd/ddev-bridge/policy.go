@@ -75,9 +75,12 @@ func policyCmd(args []string, stdin io.Reader, stdout io.Writer) int {
 	}
 	project := ""
 	if !(*global && sub != "ls") {
-		if _, project, err = registry.ValidateRoot(*dir); err != nil {
+		root, _, err := registry.ValidateRoot(*dir)
+		if err != nil {
 			return fail(err)
 		}
+		// Rules are keyed by the config.yaml name, shared by a project's worktrees.
+		_, project = registry.Names(root)
 	}
 
 	switch sub {

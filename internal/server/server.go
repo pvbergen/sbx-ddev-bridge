@@ -148,14 +148,16 @@ func (s *Server) check(ctx context.Context, proj *registry.Project, argv []strin
 			"). ddev reads hooks, compose files and custom commands from there, so the bridge is paused for this project. " + hint +
 			"Ask the developer to review the change and run `ddev bridge approve` on the host"}
 	}
+	// Read after the approval check, so the names come from approved files.
+	name, rulesName := registry.Names(proj.Root)
 	p := policy.Project{
-		Name:           proj.Name,
+		Name:           name,
 		Root:           proj.Root,
-		OtherProjects:  policy.OtherProjects(proj.Name),
+		OtherProjects:  policy.OtherProjects(name),
 		CustomCommands: policy.CustomCommands(proj.Root),
 		Drush:          s.drushLister(ctx, proj.Root, fetch),
 	}
-	p.Rules, p.RulesErr = hostRules(proj.Name)
+	p.Rules, p.RulesErr = hostRules(rulesName)
 	return policy.Check(p, argv)
 }
 

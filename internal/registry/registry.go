@@ -15,6 +15,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -117,7 +118,8 @@ func (r *Registry) Lookup(token string) (*Project, bool) {
 	return found, found != nil
 }
 
-// ValidateRoot checks that dir is a ddev project and returns its absolute path and name.
+// ValidateRoot checks that dir is a ddev project and returns its absolute
+// path and the name ddev uses for it (see Names).
 func ValidateRoot(dir string) (root, name string, err error) {
 	root, err = filepath.Abs(dir)
 	if err != nil {
@@ -126,24 +128,53 @@ func ValidateRoot(dir string) (root, name string, err error) {
 	if r, err := filepath.EvalSymlinks(root); err == nil {
 		root = r
 	}
-	cfg := filepath.Join(root, ".ddev", "config.yaml")
-	f, err := os.Open(cfg)
-	if err != nil {
+	if _, err := os.Stat(filepath.Join(root, ".ddev", "config.yaml")); err != nil {
 		return "", "", fmt.Errorf("%s is not a ddev project (no .ddev/config.yaml)", root)
 	}
-	defer f.Close()
-	name = filepath.Base(root)
-	sc := bufio.NewScanner(f)
-	for sc.Scan() {
-		line := sc.Text()
-		if strings.HasPrefix(line, "name:") {
-			if v := strings.Trim(strings.TrimSpace(strings.TrimPrefix(line, "name:")), `"'`); v != "" {
-				name = v
-			}
-			break
+	name, _ = Names(root)
+	return root, name, nil
+}
+
+// Names returns the project's names. ddev is the name ddev uses: config.yaml,
+// overridden by the config.*.yaml files in ddev's (lexical) order, so a
+// worktree can rename itself in config.local.yaml. rules is the name in
+// config.yaml alone; host policy rules are keyed by it, so worktrees of a
+// project share its rules. Both default to the folder name. Reads stay inside
+// root: the sandbox controls the project tree.
+func Names(root string) (ddev, rules string) {
+	ddev, rules = filepath.Base(root), filepath.Base(root)
+	r, err := os.OpenRoot(filepath.Join(root, ".ddev"))
+	if err != nil {
+		return ddev, rules
+	}
+	defer r.Close()
+	if v := readName(r, "config.yaml"); v != "" {
+		ddev, rules = v, v
+	}
+	overrides, _ := filepath.Glob(filepath.Join(root, ".ddev", "config.*.yaml"))
+	slices.Sort(overrides)
+	for _, o := range overrides {
+		if v := readName(r, filepath.Base(o)); v != "" {
+			ddev = v
 		}
 	}
-	return root, name, nil
+	return ddev, rules
+}
+
+// readName returns the top-level name: of a ddev config file, or "".
+func readName(r *os.Root, file string) string {
+	f, err := r.Open(file)
+	if err != nil {
+		return ""
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		if v, ok := strings.CutPrefix(sc.Text(), "name:"); ok {
+			return strings.Trim(strings.TrimSpace(v), `"'`)
+		}
+	}
+	return ""
 }
 
 // Register adds (or re-keys) the project at dir and writes a fresh token into it.
@@ -217,6 +248,8 @@ func (r *Registry) Approve(dir string) (*Project, []string, error) {
 		}
 		diff := integrity.Diff(r.Projects[i].Approved, fp)
 		r.Projects[i].Approved, r.Projects[i].ApprovedAt = fp, now()
+		// An approved override may rename the project (config.local.yaml).
+		r.Projects[i].Name, _ = Names(root)
 		return &r.Projects[i], diff, r.Save()
 	}
 	return nil, nil, fmt.Errorf("%s is not registered (run `ddev-bridge register` first)", root)

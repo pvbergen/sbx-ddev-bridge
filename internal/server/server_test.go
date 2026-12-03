@@ -347,3 +347,30 @@ func TestHostPolicy(t *testing.T) {
 		t.Fatalf("invalid file: %+v", res)
 	}
 }
+
+// A worktree renames itself in config.local.yaml: it acts as that project, the
+// main project counts as another one, and it shares the main project's rules.
+func TestRenamedWorktree(t *testing.T) {
+	e := setup(t, time.Minute)
+	global := os.Getenv("DDEV_GLOBAL_DIR")
+	os.MkdirAll(global, 0o755)
+	os.WriteFile(filepath.Join(global, "project_list.yaml"), []byte("demo:\n  approot: /elsewhere\ndemo-wt:\n  approot: "+e.root+"\n"), 0o644)
+	os.WriteFile(filepath.Join(os.Getenv("DDEV_BRIDGE_CONFIG_DIR"), "policy"), []byte("[demo]\ndeny drush cache:rebuild\n"), 0o600)
+	os.WriteFile(filepath.Join(e.root, ".ddev", "config.local.yaml"), []byte("name: demo-wt\n"), 0o644)
+	reg, _ := registry.Load()
+	if p, _, err := reg.Approve(e.root); err != nil || p.Name != "demo-wt" {
+		t.Fatalf("approve: %+v %v", p, err)
+	}
+
+	res, _ := e.run(t, context.Background(), e.token, "describe", "demo")
+	if res.exit != proto.ExitDenied || !strings.Contains(res.denied, "other projects") {
+		t.Fatalf("main project: %+v", res)
+	}
+	if res, _ = e.run(t, context.Background(), e.token, "describe", "demo-wt"); res.exit == proto.ExitDenied {
+		t.Fatalf("own name: %+v", res)
+	}
+	res, _ = e.run(t, context.Background(), e.token, "drush", "cr")
+	if res.exit != proto.ExitDenied || !strings.Contains(res.denied, "deny drush cache:rebuild") {
+		t.Fatalf("shared host rule: %+v", res)
+	}
+}

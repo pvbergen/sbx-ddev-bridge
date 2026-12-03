@@ -54,7 +54,7 @@ The bridge reads the file on every request. Manage it with `ddev bridge policy` 
 deny  drush sql:drop               # the reason after # is shown to the agent
 allow ddev composer %
 
-[my-project]                       # only this ddev project
+[my-project]                       # only this ddev project (name in .ddev/config.yaml)
 deny  ddev get_dump                # ssh/rsync to the live server
 ```
 
@@ -70,6 +70,9 @@ deny  ddev get_dump                # ssh/rsync to the live server
   decides **even over the built-in denials**: `allow drush %` also opens `php:eval` and remote site aliases.
   `ls`, `status` and the add command flag such rules, and the audit log records each overridden call.
   `ddev bridge` itself stays denied from the sandbox.
+- A section is named after `name:` in `.ddev/config.yaml`. A git worktree that renames its ddev project in
+  `.ddev/config.local.yaml` keeps that section, so it shares the main checkout's rules; for everything else
+  (its own project vs. other projects) the bridge uses the renamed name, as ddev does.
 - Custom commands are allowed by default. Deny those that reach remote servers (`deny ddev get_dump`).
 - An invalid file makes the bridge deny everything, with the parse error and line.
 

@@ -32,6 +32,7 @@ func TestCheckShell(t *testing.T) {
 		`drush sqlq "SELECT 'it''s'"`,
 		`drush sqlq "SELECT \"x\" FROM t"`,
 		`drush sqlq 'SELECT "$x"'`,
+		`drush sqlq "SELECT 1 FROM t WHERE u REGEXP 'node/(1|2)$'; SELECT 2"`,
 		`echo "$(drush sqlq 'SELECT 1')"`,
 		`FOO=1 drush sqlq "SELECT 1"`,
 		// simple wrappers: the wrapped command is checked
@@ -86,6 +87,8 @@ func TestCheckShell(t *testing.T) {
 		`drush sqlq "SELECT 1" "SELECT 2"`,
 		`drush sqlq "$Q"`,
 		`drush sqlq "SELECT $(cat x)"`,
+		`drush sqlq "SELECT 1 FROM t WHERE u REGEXP 'x$'; DELETE FROM t"`,
+		`drush sqlq $'SELECT 1'`,
 		`drush sqlq SELECT\ *\ FROM\ x`,
 		`drush $CMD "DELETE FROM x"`,
 		`dru[s]h sqlq "DELETE FROM x"`,

@@ -275,6 +275,11 @@ func (l *lexer) double(word *strings.Builder, dynamic *bool) error {
 				word.WriteByte(l.s[l.i+1])
 			}
 			l.i += 2
+		case c == '$' && l.i+1 < len(l.s) && l.s[l.i+1] == '\'':
+			// $'…' is ANSI-C quoting only outside double quotes; here it is
+			// a literal $ (a REGEXP anchor like 'x$').
+			word.WriteByte(c)
+			l.i++
 		case c == '$' || c == '`':
 			if err := l.expansion(word, dynamic); err != nil {
 				return err

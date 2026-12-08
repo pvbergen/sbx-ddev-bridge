@@ -9,7 +9,7 @@ import (
 )
 
 // readStarts are the statements that only read.
-var readStarts = map[string]bool{"SELECT": true, "SHOW": true, "DESCRIBE": true, "DESC": true, "EXPLAIN": true}
+var readStarts = map[string]bool{"SELECT": true, "SHOW": true, "DESCRIBE": true, "DESC": true, "EXPLAIN": true, "ANALYZE": true}
 
 // Check returns "" if every statement in sql only reads, otherwise the reason
 // it does not count as a read. Statements are split on `;` outside quotes and
@@ -23,25 +23,64 @@ func Check(sql string) string {
 		return "no SQL statement found"
 	}
 	for _, words := range stmts {
-		if !readStarts[words[0]] {
-			return fmt.Sprintf("%s is not a read (only SELECT, SHOW, DESCRIBE and EXPLAIN are)", words[0])
-		}
-		for i, w := range words {
-			next := ""
-			if i+1 < len(words) {
-				next = words[i+1]
-			}
-			switch {
-			case w == "INTO":
-				return "SELECT … INTO writes a file or variable"
-			case w == "FOR" && (next == "UPDATE" || next == "SHARE"), w == "LOCK":
-				return "the query locks rows"
-			case w == "ANALYZE":
-				return "EXPLAIN ANALYZE runs the statement"
-			}
+		if r := checkStatement(words); r != "" {
+			return r
 		}
 	}
 	return ""
+}
+
+func checkStatement(words []string) string {
+	if !readStarts[words[0]] {
+		return fmt.Sprintf("%s is not a read (only SELECT, SHOW, DESCRIBE, EXPLAIN and ANALYZE SELECT are)", words[0])
+	}
+	switch words[0] {
+	case "ANALYZE":
+		// MariaDB: ANALYZE [FORMAT=JSON] <statement> runs the statement.
+		if r := analyzed(skipFormat(words[1:])); r != "" {
+			return r
+		}
+	case "EXPLAIN", "DESCRIBE", "DESC":
+		// MySQL: EXPLAIN ANALYZE [FORMAT=TREE] <statement> runs the statement;
+		// plain EXPLAIN only plans it.
+		if rest := skipFormat(words[1:]); len(rest) > 0 && rest[0] == "ANALYZE" {
+			if r := analyzed(skipFormat(rest[1:])); r != "" {
+				return r
+			}
+		}
+	}
+	for i, w := range words {
+		next := ""
+		if i+1 < len(words) {
+			next = words[i+1]
+		}
+		switch {
+		case w == "INTO":
+			return "SELECT … INTO writes a file or variable"
+		case w == "FOR" && (next == "UPDATE" || next == "SHARE"), w == "LOCK":
+			return "the query locks rows"
+		}
+	}
+	return ""
+}
+
+// analyzed checks the statement after ANALYZE, which the server runs.
+func analyzed(rest []string) string {
+	switch {
+	case len(rest) > 0 && rest[0] == "SELECT":
+		return ""
+	case len(rest) > 0 && rest[0] == "TABLE":
+		return "ANALYZE TABLE writes index statistics"
+	}
+	return "ANALYZE runs the statement; only ANALYZE SELECT is a read"
+}
+
+// skipFormat drops a leading FORMAT=<name> (split into two words).
+func skipFormat(words []string) []string {
+	if len(words) >= 2 && words[0] == "FORMAT" {
+		return words[2:]
+	}
+	return words
 }
 
 // split returns the upper-cased words of each non-empty statement, or a

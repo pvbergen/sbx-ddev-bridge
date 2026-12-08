@@ -9,7 +9,10 @@ import (
 )
 
 // readStarts are the statements that only read.
-var readStarts = map[string]bool{"SELECT": true, "SHOW": true, "DESCRIBE": true, "DESC": true, "EXPLAIN": true, "ANALYZE": true, "WITH": true}
+var readStarts = map[string]bool{
+	"SELECT": true, "WITH": true, "VALUES": true, "SHOW": true, "DESCRIBE": true, "DESC": true,
+	"EXPLAIN": true, "ANALYZE": true, "HELP": true, "CHECKSUM": true,
+}
 
 // Check returns "" if every statement in sql only reads, otherwise the reason
 // it does not count as a read. Statements are split on `;` outside quotes and
@@ -32,7 +35,7 @@ func Check(sql string) string {
 
 func checkStatement(words []string) string {
 	if !readStarts[words[0]] {
-		return fmt.Sprintf("%s is not a read (only SELECT, WITH … SELECT, SHOW, DESCRIBE, EXPLAIN and ANALYZE SELECT are)", words[0])
+		return fmt.Sprintf("%s is not a read (reads: SELECT, WITH … SELECT, VALUES, SHOW, DESCRIBE, EXPLAIN, ANALYZE SELECT, HELP, CHECKSUM TABLE)", words[0])
 	}
 	switch words[0] {
 	case "WITH":
@@ -43,6 +46,10 @@ func checkStatement(words []string) string {
 			if w == "UPDATE" || w == "DELETE" {
 				return "WITH … " + w + " writes"
 			}
+		}
+	case "CHECKSUM":
+		if len(words) < 2 || words[1] != "TABLE" {
+			return "CHECKSUM is only a read as CHECKSUM TABLE"
 		}
 	case "ANALYZE":
 		// MariaDB: ANALYZE [FORMAT=JSON] <statement> runs the statement.

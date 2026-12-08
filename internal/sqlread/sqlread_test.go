@@ -35,6 +35,9 @@ func TestCheck(t *testing.T) {
 		"WITH c AS (SELECT 1) SELECT * FROM c",
 		"WITH RECURSIVE c (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT REPLACE(n, 1, 2), INSERT('ab', 1, 1, 'x'), `update` FROM c",
 		"WITH c AS (SELECT 'DELETE' AS x) SELECT x FROM c",
+		"VALUES (1, 2), (3, 4)",
+		"HELP 'select'",
+		"CHECKSUM TABLE node, node_field_data EXTENDED",
 	}
 	for _, q := range reads {
 		if r := Check(q); r != "" {
@@ -69,6 +72,10 @@ func TestCheck(t *testing.T) {
 		"EXPLAIN ANALYZE DELETE FROM t",
 		"EXPLAIN FORMAT=TREE ANALYZE UPDATE t SET v = 0",
 		"ANALYZE SELECT * FROM t INTO OUTFILE '/tmp/x'",
+		"VALUES (1) INTO @x",
+		"CHECKSUM",
+		"CHECKSUM t",
+		"CHECK TABLE node",
 		"/*! DELETE FROM t */ SELECT 1",
 		"SELECT 1 /*!50000 , SLEEP(1) */",
 		"SELECT 1 /*M! , 2 */",

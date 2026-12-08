@@ -9,7 +9,7 @@ import (
 )
 
 // readStarts are the statements that only read.
-var readStarts = map[string]bool{"SELECT": true, "SHOW": true, "DESCRIBE": true, "DESC": true, "EXPLAIN": true, "ANALYZE": true}
+var readStarts = map[string]bool{"SELECT": true, "SHOW": true, "DESCRIBE": true, "DESC": true, "EXPLAIN": true, "ANALYZE": true, "WITH": true}
 
 // Check returns "" if every statement in sql only reads, otherwise the reason
 // it does not count as a read. Statements are split on `;` outside quotes and
@@ -32,9 +32,18 @@ func Check(sql string) string {
 
 func checkStatement(words []string) string {
 	if !readStarts[words[0]] {
-		return fmt.Sprintf("%s is not a read (only SELECT, SHOW, DESCRIBE, EXPLAIN and ANALYZE SELECT are)", words[0])
+		return fmt.Sprintf("%s is not a read (only SELECT, WITH … SELECT, SHOW, DESCRIBE, EXPLAIN and ANALYZE SELECT are)", words[0])
 	}
 	switch words[0] {
+	case "WITH":
+		// MySQL allows WITH … UPDATE/DELETE; MariaDB only WITH … SELECT. Both
+		// words are reserved, so outside quotes they are statement keywords.
+		// (INSERT and REPLACE are also functions, and can't follow WITH.)
+		for _, w := range words {
+			if w == "UPDATE" || w == "DELETE" {
+				return "WITH … " + w + " writes"
+			}
+		}
 	case "ANALYZE":
 		// MariaDB: ANALYZE [FORMAT=JSON] <statement> runs the statement.
 		if r := analyzed(skipFormat(words[1:])); r != "" {

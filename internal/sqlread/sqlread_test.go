@@ -32,6 +32,9 @@ func TestCheck(t *testing.T) {
 		"EXPLAIN FORMAT=JSON SELECT 1",
 		"SHOW ANALYZE FOR 12",
 		"SHOW EXPLAIN FOR 12",
+		"WITH c AS (SELECT 1) SELECT * FROM c",
+		"WITH RECURSIVE c (n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM c WHERE n < 3) SELECT REPLACE(n, 1, 2), INSERT('ab', 1, 1, 'x'), `update` FROM c",
+		"WITH c AS (SELECT 'DELETE' AS x) SELECT x FROM c",
 	}
 	for _, q := range reads {
 		if r := Check(q); r != "" {
@@ -48,7 +51,10 @@ func TestCheck(t *testing.T) {
 		"UPDATE users SET name = 'x'",
 		"INSERT INTO t VALUES (1)",
 		"WITH c AS (SELECT 1) DELETE FROM t",
-		"WITH c AS (SELECT 1) SELECT * FROM c",
+		"WITH c AS (SELECT 1) UPDATE t JOIN c SET v = 1",
+		"with recursive c (n) as (select 1 union all select n + 1 from c where n < 3) delete from t",
+		"WITH c AS (SELECT 1) SELECT * FROM t FOR UPDATE",
+		"WITH c AS (SELECT 1) SELECT * INTO @x FROM c",
 		"SET @x = 1",
 		"TRUNCATE cache_render",
 		"SELECT * FROM t INTO OUTFILE '/tmp/x'",

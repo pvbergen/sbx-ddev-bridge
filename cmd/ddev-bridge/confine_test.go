@@ -29,7 +29,7 @@ func TestInstallClientInstallsLinks(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, n := range []string{"ddev", "drush"} {
+	for _, n := range []string{"ddev", "drush", "php"} {
 		if target, err := os.Readlink(filepath.Join(dir, BinDir, n)); err != nil || target != "ddev-bridge-client" {
 			t.Fatalf("%s -> %q, %v", n, target, err)
 		}

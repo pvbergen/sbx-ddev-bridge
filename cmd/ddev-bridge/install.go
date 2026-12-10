@@ -128,8 +128,8 @@ func disableProject(args []string) {
 	uninstallClaude(r)
 }
 
-// installClient copies the client into .ddev-bridge/bin and points the ddev
-// and drush links at it. All writes go through r: the sandbox controls the
+// installClient copies the client into .ddev-bridge/bin and points the ddev,
+// drush and php links at it. All writes go through r: the sandbox controls the
 // project tree, and a symlink out of it (e.g. .ddev-bridge/bin -> ~/bin) must
 // fail instead of writing elsewhere on the host.
 func installClient(r *os.Root, client string) error {
@@ -139,7 +139,7 @@ func installClient(r *os.Root, client string) error {
 	if err := copyAtomic(r, client, filepath.Join(BinDir, "ddev-bridge-client")); err != nil {
 		return confined(BinDir, fmt.Errorf("install client: %w", err))
 	}
-	for _, name := range []string{"ddev", "drush"} {
+	for _, name := range []string{"ddev", "drush", "php"} {
 		link := filepath.Join(BinDir, name)
 		if err := r.Remove(link); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return confined(link, err)
@@ -155,7 +155,7 @@ func installClient(r *os.Root, client string) error {
 // directories if they end up empty. Errors are ignored: whatever is left is
 // harmless, and r keeps the removals inside the project.
 func removeClient(r *os.Root) {
-	for _, n := range []string{"ddev", "drush", "ddev-bridge-client"} {
+	for _, n := range []string{"ddev", "drush", "php", "ddev-bridge-client"} {
 		r.Remove(filepath.Join(BinDir, n))
 	}
 	r.Remove(BinDir)

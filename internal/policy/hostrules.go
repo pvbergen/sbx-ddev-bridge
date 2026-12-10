@@ -3,6 +3,7 @@ package policy
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 
@@ -83,12 +84,12 @@ func commandWords(p Project, argv []string) (words, run []string, err error) {
 func toolWords(p Project, bin string, args []string, viaExec bool) ([]string, error) {
 	name := base(bin)
 	if interpreter(name) == "php" {
-		if i := firstPositional(args); i >= 0 {
-			switch base(args[i]) {
+		if script, rest, ok := phpScript(args); ok {
+			switch base(script) {
 			case "drush", "drush.php":
-				return drushWords(p, args[i+1:])
+				return drushWords(p, rest)
 			case "composer", "composer.phar":
-				return append([]string{"ddev", "composer"}, positionals(args[i+1:])...), nil
+				return append([]string{"ddev", "composer"}, positionals(rest, composerValued...)...), nil
 			}
 		}
 	}
@@ -96,12 +97,20 @@ func toolWords(p Project, bin string, args []string, viaExec bool) ([]string, er
 	case "drush", "drush.php":
 		return drushWords(p, args)
 	case "composer", "composer.phar":
-		return append([]string{"ddev", "composer"}, positionals(args)...), nil
+		return append([]string{"ddev", "composer"}, positionals(args, composerValued...)...), nil
 	}
 	if viaExec {
-		return append([]string{"ddev", "exec", name}, positionals(args)...), nil
+		return append([]string{"ddev", "exec", name}, positionals(args, valuedFor(name)...)...), nil
 	}
-	return append([]string{"ddev", name}, positionals(args)...), nil
+	return append([]string{"ddev", name}, positionals(args, valuedFor(name)...)...), nil
+}
+
+// valuedFor returns the options of tool name that take a separate value.
+func valuedFor(name string) []string {
+	if interpreter(name) == "php" {
+		return phpValued
+	}
+	return valuedOpts[name]
 }
 
 // drushWords returns `drush [@alias] <canonical command> args…`.
@@ -133,15 +142,19 @@ func drushWords(p Project, args []string) ([]string, error) {
 	return out, nil
 }
 
-// positionals returns the arguments that are not options.
-func positionals(args []string) []string {
+// positionals returns the arguments that are not options. Values of options
+// in valued are left out too; other option values count as words.
+func positionals(args []string, valued ...string) []string {
 	var out []string
-	for i, a := range args {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		if a == "--" {
 			return append(out, args[i+1:]...)
 		}
 		if !strings.HasPrefix(a, "-") {
 			out = append(out, a)
+		} else if slices.Contains(valued, a) {
+			i++
 		}
 	}
 	return out

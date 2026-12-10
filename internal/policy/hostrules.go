@@ -23,14 +23,18 @@ func applyHostRules(p Project, argv []string, d Decision) Decision {
 	if len(p.Rules) == 0 {
 		return d
 	}
-	words, run, err := commandWords(p, argv)
+	forms, run, err := commandWords(p, argv)
 	if err != nil {
 		return d
 	}
 	var match *rules.Rule
 	for i := range p.Rules {
-		if rules.Match(ruleWords(p, p.Rules[i].Words), words) {
-			match = &p.Rules[i]
+		pattern := ruleWords(p, p.Rules[i].Words)
+		for _, words := range forms {
+			if rules.Match(pattern, words) {
+				match = &p.Rules[i]
+				break
+			}
 		}
 	}
 	switch {
@@ -54,8 +58,10 @@ func applyHostRules(p Project, argv []string, d Decision) Decision {
 // a rule allows a call the built-in policy denies. Every route to a command
 // yields the same words: `drush <name> …` for drush however it is called,
 // `ddev composer …` for composer, `ddev exec <program> …`, else
-// `ddev <subcommand> …`. Options are left out.
-func commandWords(p Project, argv []string) (words, run []string, err error) {
+// `ddev <subcommand> …`. Options are left out. Another script run by php has
+// two forms, `ddev exec <script> …` and the php call itself; a rule matches
+// if it matches either.
+func commandWords(p Project, argv []string) (forms [][]string, run []string, err error) {
 	cmd, args := argv[0], argv[1:]
 	canonical := cmd
 	if c, ok := ddevAllowed[cmd]; ok {
@@ -65,44 +71,53 @@ func commandWords(p Project, argv []string) (words, run []string, err error) {
 	}
 	switch canonical {
 	case "drush":
-		words, err = drushWords(p, args)
-		return words, argv, err
+		words, err := drushWords(p, args)
+		return [][]string{words}, argv, err
 	case "exec":
 		flags, c, d := parseExec(argv)
 		if !d.Allowed {
 			return nil, nil, errors.New(d.Reason)
 		}
-		words, err = toolWords(p, c[0], c[1:], true)
-		return words, execArgv(flags, c), err
+		forms, err = toolWords(p, c[0], c[1:], true)
+		return forms, execArgv(flags, c), err
 	case "composer", "php", "mysql", "mariadb", "psql", "npm", "yarn":
-		words, err = toolWords(p, canonical, args, false)
-		return words, argv, err
+		forms, err = toolWords(p, canonical, args, false)
+		return forms, argv, err
 	}
-	return append([]string{"ddev", canonical}, positionals(args)...), argv, nil
+	return [][]string{append([]string{"ddev", canonical}, positionals(args)...)}, argv, nil
 }
 
-func toolWords(p Project, bin string, args []string, viaExec bool) ([]string, error) {
+func toolWords(p Project, bin string, args []string, viaExec bool) ([][]string, error) {
 	name := base(bin)
+	var script []string // `php vendor/bin/phpunit …` is also `ddev exec phpunit …`
 	if interpreter(name) == "php" {
-		if script, rest, ok := phpScript(args); ok {
-			switch base(script) {
+		if s, rest, ok := phpScript(args); ok {
+			switch base(s) {
 			case "drush", "drush.php":
-				return drushWords(p, rest)
+				words, err := drushWords(p, rest)
+				return [][]string{words}, err
 			case "composer", "composer.phar":
-				return append([]string{"ddev", "composer"}, positionals(rest, composerValued...)...), nil
+				return [][]string{append([]string{"ddev", "composer"}, positionals(rest, composerValued...)...)}, nil
+			default:
+				script = append([]string{"ddev", "exec", base(s)}, positionals(rest)...)
 			}
 		}
 	}
 	switch name {
 	case "drush", "drush.php":
-		return drushWords(p, args)
+		words, err := drushWords(p, args)
+		return [][]string{words}, err
 	case "composer", "composer.phar":
-		return append([]string{"ddev", "composer"}, positionals(args, composerValued...)...), nil
+		return [][]string{append([]string{"ddev", "composer"}, positionals(args, composerValued...)...)}, nil
 	}
+	words := append([]string{"ddev", name}, positionals(args, valuedFor(name)...)...)
 	if viaExec {
-		return append([]string{"ddev", "exec", name}, positionals(args, valuedFor(name)...)...), nil
+		words = append([]string{"ddev", "exec", name}, positionals(args, valuedFor(name)...)...)
 	}
-	return append([]string{"ddev", name}, positionals(args, valuedFor(name)...)...), nil
+	if script != nil {
+		return [][]string{script, words}, nil
+	}
+	return [][]string{words}, nil
 }
 
 // valuedFor returns the options of tool name that take a separate value.

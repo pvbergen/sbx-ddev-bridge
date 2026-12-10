@@ -104,6 +104,9 @@ allow ddev mycmd
 		{"exec vendor/bin/phpunit", true, "allow ddev exec phpunit"},
 		{"exec php vendor/bin/phpunit", true, "allow ddev exec phpunit"}, // the script's name counts
 		{"exec php vendor/bin/grumphp run", false, "deny ddev exec grumphp"},
+		// the GrumPHP hook calls the phar by its container path
+		{"exec --dir /var/www/html php /var/www/html/vendor/bin/grumphp.phar git:pre-commit", false, "deny ddev exec grumphp"},
+		{"exec vendor/bin/grumphp.phar run", false, "deny ddev exec grumphp"},
 		{"exec php vendor/bin/phpstan", false, "deny ddev exec php"},     // and so does php's
 		{"exec php vendor/bin/drush ev 1", true, "allow drush php:eval"}, // overrides the built-in denial
 		{"drush @stage st", false, "deny drush @stage %"},
@@ -151,8 +154,8 @@ func TestHostAllowOverrides(t *testing.T) {
 }
 
 func TestRuleWordsAreNormalized(t *testing.T) {
-	p := withRules(t, "deny ddev drush cim\ndeny ddev exec composer require\ndeny ddev ut test\n")
-	for _, argv := range []string{"drush config:import", "exec drush cim", "composer require x", "utility test"} {
+	p := withRules(t, "deny ddev drush cim\ndeny ddev exec composer require\ndeny ddev ut test\ndeny ddev exec phpstan.phar\n")
+	for _, argv := range []string{"drush config:import", "exec drush cim", "composer require x", "utility test", "exec vendor/bin/phpstan"} {
 		if d := Check(p, strings.Fields(argv)); d.Allowed || d.Rule == nil {
 			t.Errorf("%s: %+v", argv, d)
 		}

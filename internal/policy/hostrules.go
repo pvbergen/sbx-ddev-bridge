@@ -99,7 +99,7 @@ func toolWords(p Project, bin string, args []string, viaExec bool) ([][]string, 
 			case "composer", "composer.phar":
 				return [][]string{append([]string{"ddev", "composer"}, positionals(rest, composerValued...)...)}, nil
 			default:
-				script = append([]string{"ddev", "exec", base(s)}, positionals(rest)...)
+				script = append([]string{"ddev", "exec", toolName(s)}, positionals(rest)...)
 			}
 		}
 	}
@@ -112,12 +112,18 @@ func toolWords(p Project, bin string, args []string, viaExec bool) ([][]string, 
 	}
 	words := append([]string{"ddev", name}, positionals(args, valuedFor(name)...)...)
 	if viaExec {
-		words = append([]string{"ddev", "exec", name}, positionals(args, valuedFor(name)...)...)
+		words = append([]string{"ddev", "exec", toolName(name)}, positionals(args, valuedFor(name)...)...)
 	}
 	if script != nil {
 		return [][]string{script, words}, nil
 	}
 	return [][]string{words}, nil
+}
+
+// toolName is a program's name as host rules see it: `vendor/bin/grumphp.phar`
+// is `grumphp`, so one rule covers the phar and the plain script.
+func toolName(bin string) string {
+	return strings.TrimSuffix(base(bin), ".phar")
 }
 
 // valuedFor returns the options of tool name that take a separate value.
@@ -186,6 +192,8 @@ func ruleWords(p Project, w []string) []string {
 			w = append([]string{"drush"}, w[3:]...)
 		case w[1] == "exec" && len(w) >= 3 && (w[2] == "composer" || w[2] == "composer.phar"):
 			w = append([]string{"ddev", "composer"}, w[3:]...)
+		case w[1] == "exec" && len(w) >= 3:
+			w = append([]string{"ddev", "exec", toolName(w[2])}, w[3:]...)
 		default:
 			c := w[1]
 			if a, ok := ddevAllowed[c]; ok {

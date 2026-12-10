@@ -65,7 +65,7 @@ deny  ddev get_dump                # ssh/rsync to the live server
   `php vendor/bin/drush`, with names and aliases resolved (`cim` is `config:import`); composer is
   `ddev composer …`; other programs are `ddev exec <name> …`, and another script run by php matches both
   `ddev exec <script> …` and the php call (`php vendor/bin/phpunit` matches `ddev exec phpunit` and
-  `ddev exec php`); ddev aliases are resolved (`ddev st` is `ddev describe`). Options are ignored; write option values attached (`--file=x`), since a separate value
+  `ddev exec php`); a `.phar` suffix is dropped (`grumphp.phar` is `grumphp`); ddev aliases are resolved (`ddev st` is `ddev describe`). Options are ignored; write option values attached (`--file=x`), since a separate value
   counts as a word.
 - The **last** matching rule wins, and a project's section comes after the global rules. A matching rule
   decides **even over the built-in denials**: `allow drush %` also opens `php:eval` and remote site aliases.

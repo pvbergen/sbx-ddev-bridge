@@ -64,13 +64,13 @@ func checkTool(p Project, bin string, args []string) Decision {
 		}
 		// `php vendor/bin/drush ...`, `php composer.phar ...`: check the script's arguments too.
 		if fam == "php" {
-			if i := firstPositional(args); i >= 0 {
-				script := base(args[i])
+			if s, rest, ok := phpScript(args); ok {
+				script := base(s)
 				if script == "drush" || script == "drush.php" {
-					return checkDrush(p, args[i+1:])
+					return checkDrush(p, rest)
 				}
 				if script == "composer" || script == "composer.phar" {
-					return checkTool(p, "composer", args[i+1:])
+					return checkTool(p, "composer", rest)
 				}
 			}
 		}
@@ -95,20 +95,20 @@ func checkTool(p Project, bin string, args []string) Decision {
 		if f, ok := hasFlag(args, "-c", "--config-env", "--exec-path"); ok {
 			return deny("git %s is not allowed: it can run arbitrary commands", f)
 		}
-		if i := firstPositional(args); i >= 0 && gitNetwork[args[i]] {
+		if i := firstPositional(args, gitValued...); i >= 0 && gitNetwork[args[i]] {
 			return deny("git %s is not allowed: %s", args[i], whyWeb)
 		}
 	case "npx", "pnpx", "bunx":
 		return deny("%s is not allowed: it downloads and runs packages ad hoc", name)
 	case "npm", "pnpm":
-		if i := firstPositional(args); i >= 0 {
+		if i := firstPositional(args, npmValued...); i >= 0 {
 			switch args[i] {
 			case "exec", "x", "explore", "dlx":
 				return deny("%s %s is not allowed: it runs arbitrary packages or shells", name, args[i])
 			}
 		}
 	case "yarn":
-		if i := firstPositional(args); i >= 0 && (args[i] == "dlx" || args[i] == "exec") {
+		if i := firstPositional(args, yarnValued...); i >= 0 && (args[i] == "dlx" || args[i] == "exec") {
 			return deny("yarn %s is not allowed: it runs arbitrary packages", args[i])
 		}
 	case "find":
@@ -125,7 +125,7 @@ func checkTool(p Project, bin string, args []string) Decision {
 
 // checkComposer allows composer (including package downloads) except arbitrary code and global changes.
 func checkComposer(args []string) Decision {
-	i := firstPositional(args)
+	i := firstPositional(args, composerValued...)
 	if i < 0 {
 		return allow(nil)
 	}

@@ -32,6 +32,9 @@ func TestCommandWords(t *testing.T) {
 		"exec php composer.phar require a/b":   "ddev composer require a/b",
 		"composer -n require a/b":              "ddev composer require a/b",
 		"exec composer.phar update":            "ddev composer update",
+		"exec php -d x=1 vendor/bin/drush cr":  "drush cache:rebuild",
+		"exec git -C web push":                 "ddev exec git push",
+		"exec composer -d . require a/b":       "ddev composer require a/b",
 		"exec vendor/bin/phpunit --filter=X":   "ddev exec phpunit",
 		"exec --raw -- curl example.com":       "ddev exec curl example.com",
 		"ut test":                              "ddev utility test",
@@ -41,9 +44,24 @@ func TestCommandWords(t *testing.T) {
 		"stop otherproj":                       "ddev stop otherproj",
 		"mysql -e x":                           "ddev mysql x", // a separate option value counts as a word
 	} {
-		words, _, err := commandWords(p, strings.Fields(argv))
-		if err != nil || strings.Join(words, " ") != want {
-			t.Errorf("%s: words = %q, %v; want %q", argv, words, err, want)
+		forms, _, err := commandWords(p, strings.Fields(argv))
+		if err != nil || len(forms) != 1 || strings.Join(forms[0], " ") != want {
+			t.Errorf("%s: words = %q, %v; want %q", argv, forms, err, want)
+		}
+	}
+	// Another script run by php: as the script and as the php call.
+	for argv, want := range map[string][]string{
+		"exec php vendor/bin/phpunit --filter=X a": {"ddev exec phpunit a", "ddev exec php vendor/bin/phpunit a"},
+		"exec php8.3 -d x=1 bin/tool.php run":      {"ddev exec tool.php run", "ddev exec php8.3 bin/tool.php run"},
+		"php vendor/bin/phpstan analyse":           {"ddev exec phpstan analyse", "ddev php vendor/bin/phpstan analyse"},
+	} {
+		forms, _, err := commandWords(p, strings.Fields(argv))
+		var got []string
+		for _, f := range forms {
+			got = append(got, strings.Join(f, " "))
+		}
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: forms = %q, %v; want %q", argv, got, err, want)
 		}
 	}
 	// Calls that can't be normalized keep the built-in decision.
@@ -62,7 +80,9 @@ allow ddev composer %
 allow ddev describe
 allow drush %
 deny  drush user:%
+deny  ddev exec php
 allow ddev exec phpunit
+deny  ddev exec grumphp
 [demo]
 deny  ddev mycmd            # ssh to live
 allow drush php:eval
@@ -82,6 +102,9 @@ allow ddev mycmd
 		{"restart", false, "deny ddev %"},
 		{"mycmd", false, "deny ddev mycmd"}, // custom commands: project section
 		{"exec vendor/bin/phpunit", true, "allow ddev exec phpunit"},
+		{"exec php vendor/bin/phpunit", true, "allow ddev exec phpunit"}, // the script's name counts
+		{"exec php vendor/bin/grumphp run", false, "deny ddev exec grumphp"},
+		{"exec php vendor/bin/phpstan", false, "deny ddev exec php"},     // and so does php's
 		{"exec php vendor/bin/drush ev 1", true, "allow drush php:eval"}, // overrides the built-in denial
 		{"drush @stage st", false, "deny drush @stage %"},
 		{"drush @live st", true, "allow drush %"}, // overrides the built-in alias denial
@@ -99,7 +122,7 @@ allow ddev mycmd
 		}
 	}
 	d := Check(p, strings.Fields("mycmd"))
-	if !strings.Contains(d.Reason, "policy:10: deny ddev mycmd): ssh to live") {
+	if !strings.Contains(d.Reason, "policy:12: deny ddev mycmd): ssh to live") {
 		t.Errorf("reason = %q", d.Reason)
 	}
 }

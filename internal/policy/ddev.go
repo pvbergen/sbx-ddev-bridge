@@ -1,6 +1,9 @@
 package policy
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 // ddev subcommands (and aliases) that are denied outright.
 var ddevDenied = map[string]string{
@@ -121,7 +124,8 @@ func checkDdev(p Project, argv []string) Decision {
 	}
 	switch canonical {
 	case "config":
-		if sub == "global" {
+		// ddev finds the subcommand past option values (`config --docroot web global`).
+		if slices.Contains(positionals(args), "global") {
 			return deny("ddev config global is not allowed: %s", whyHost)
 		}
 	case "add-on":

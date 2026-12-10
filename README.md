@@ -93,6 +93,9 @@ If the file isn't valid JSON, it is left alone and the snippet is printed.
 **Other agents:** put `.ddev-bridge/bin` first on PATH and give the agent the
 [agent guide](cmd/ddev-bridge-client/agent-guide.md).
 
+`.ddev-bridge/bin` holds `ddev`, `drush` and `php`. `php` runs in the web container, so git hooks that need
+PHP (GrumPHP) work in the sandbox. A stopped project fails the hook.
+
 ## Uninstall
 **One project:** `ddev bridge disable` in the project. It removes `.ddev-bridge/`, the ignore block and
 the Claude Code overlay, and unregisters the project. Projects you moved or deleted: `ddev bridge prune` unregisters every project

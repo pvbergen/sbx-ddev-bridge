@@ -1,9 +1,10 @@
 // Command ddev-bridge-client runs inside the sandbox. Install it (or symlink
-// it) as `ddev` and `drush`; it forwards the command to the host bridge and
-// streams the output back.
+// it) as `ddev`, `drush` and `php`; it forwards the command to the host bridge
+// and streams the output back.
 //
 //	ddev drush cr         -> argv ["drush","cr"]
 //	drush cr              -> argv ["drush","cr"]
+//	php vendor/bin/x a    -> argv ["exec","--dir","/var/www/html","php","vendor/bin/x","a"]
 //	ddev logs -s web      -> argv ["logs","-s","web"]
 package main
 
@@ -32,22 +33,24 @@ func fail(format string, a ...any) {
 	os.Exit(proto.ExitBridgeError)
 }
 
-func findToken() (string, error) {
+// findProject returns the token and the project root (the directory holding
+// it; empty when the token comes from $DDEV_BRIDGE_TOKEN).
+func findProject() (token, root string, err error) {
 	if t := strings.TrimSpace(os.Getenv("DDEV_BRIDGE_TOKEN")); t != "" {
-		return t, nil
+		return t, "", nil
 	}
 	dir, err := os.Getwd()
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	for {
 		data, err := os.ReadFile(filepath.Join(dir, registry.TokenFile))
 		if err == nil {
-			return strings.TrimSpace(string(data)), nil
+			return strings.TrimSpace(string(data)), dir, nil
 		}
 		parent := filepath.Dir(dir)
 		if parent == dir {
-			return "", fmt.Errorf("no %s found in this directory or any parent; run `ddev-bridge register` on the host", registry.TokenFile)
+			return "", "", fmt.Errorf("no %s found in this directory or any parent; run `ddev-bridge register` on the host", registry.TokenFile)
 		}
 		dir = parent
 	}
@@ -61,17 +64,18 @@ func cloneMode() bool {
 
 func main() {
 	argv := os.Args[1:]
+	asPHP := filepath.Base(os.Args[0]) == "php"
 	if filepath.Base(os.Args[0]) == "drush" {
 		argv = append([]string{"drush"}, argv...)
 	}
-	if len(argv) == 0 {
+	if len(argv) == 0 && !asPHP {
 		fail("usage: ddev <command> ... or drush <command> ... (forwarded to the host bridge; denied commands exit 126 with the reason)")
 	}
 	base := os.Getenv("DDEV_BRIDGE_URL")
 	if base == "" {
 		base = defaultURL
 	}
-	if argv[0] == "--session-start" {
+	if !asPHP && argv[0] == "--session-start" {
 		e := sessionEnv{
 			sandbox: os.Getenv("SANDBOX_NAME"),
 			envFile: os.Getenv("CLAUDE_ENV_FILE"),
@@ -86,7 +90,7 @@ func main() {
 		return
 	}
 
-	if argv[0] == "--pre-tool-use" {
+	if !asPHP && argv[0] == "--pre-tool-use" {
 		if err := preToolUse(os.Stdin, os.Stdout); err != nil {
 			fail("%v", err)
 		}
@@ -97,9 +101,21 @@ func main() {
 		fail("this sandbox runs in clone mode; host ddev would not see your changes. Use a direct-mode sandbox.")
 	}
 
-	token, err := findToken()
+	token, root, err := findProject()
 	if err != nil {
 		fail("%v", err)
+	}
+	if asPHP {
+		if root == "" {
+			fail("php: run it inside the project; $DDEV_BRIDGE_TOKEN gives no project root to map paths from")
+		}
+		cwd, err := os.Getwd()
+		if err != nil {
+			fail("%v", err)
+		}
+		if argv, err = phpArgv(root, cwd, argv); err != nil {
+			fail("%v", err)
+		}
 	}
 
 	// Ctrl-C / SIGTERM closes the connection; the bridge then kills the remote process group.

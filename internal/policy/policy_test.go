@@ -133,6 +133,7 @@ func TestCheck(t *testing.T) {
 		{"exec ls -la web", true},
 		{"exec npm install", true},
 		{"exec -d /var/www/html vendor/bin/phpcs --standard=Drupal web/modules/custom", true},
+		{"exec --dir /var/www/html/web php vendor/bin/grumphp git:pre-commit --skip-success-output", true}, // the php link
 		{". drush cr", true},
 
 		{"exec bash", false},

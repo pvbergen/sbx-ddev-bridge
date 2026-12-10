@@ -80,9 +80,12 @@ func splitOpt(a string) (string, string, bool) {
 	return a, "", false
 }
 
-// firstPositional returns the index of the first argument that is not an option.
-func firstPositional(args []string) int {
-	for i, a := range args {
+// firstPositional returns the index of the first argument that is not an
+// option. Options in valued take a separate value (`git -C dir clone`), which
+// is skipped; without them, that value would be taken for the subcommand.
+func firstPositional(args []string, valued ...string) int {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
 		if a == "--" {
 			if i+1 < len(args) {
 				return i + 1
@@ -92,8 +95,48 @@ func firstPositional(args []string) int {
 		if !strings.HasPrefix(a, "-") {
 			return i
 		}
+		for _, v := range valued {
+			if a == v {
+				i++
+				break
+			}
+		}
 	}
 	return -1
+}
+
+// Options with a separate value, per tool, for firstPositional.
+var (
+	gitValued      = []string{"-C", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--exec-path", "--config-env", "-c"}
+	composerValued = []string{"-d", "--working-dir"}
+	npmValued      = []string{"-C", "--dir", "--prefix", "-w", "--workspace", "-F", "--filter", "--userconfig", "--cache", "--registry", "--loglevel"}
+	yarnValued     = []string{"--cwd"}
+	phpValued      = []string{"-c", "-d", "-z", "-t", "-S", "--rf", "--rc", "--re", "--rz", "--ri"}
+	valuedOpts     = map[string][]string{"git": gitValued, "composer": composerValued, "npm": npmValued,
+		"pnpm": npmValued, "yarn": yarnValued}
+)
+
+// phpScript returns the script php runs (`php [options] script`, or the value
+// of -f) and its arguments; ok is false if there is none.
+func phpScript(args []string) (script string, rest []string, ok bool) {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "-f" || a == "--file":
+			if i+1 < len(args) {
+				return args[i+1], args[i+2:], true
+			}
+			return "", nil, false
+		case strings.HasPrefix(a, "-f") && !strings.HasPrefix(a, "--"):
+			return a[2:], args[i+1:], true
+		case strings.HasPrefix(a, "--file="):
+			return a[len("--file="):], args[i+1:], true
+		}
+	}
+	i := firstPositional(args, phpValued...)
+	if i < 0 {
+		return "", nil, false
+	}
+	return args[i], args[i+1:], true
 }
 
 // hasFlag reports whether args contain one of the flags, bare or as --flag=value.

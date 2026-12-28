@@ -9,10 +9,14 @@ Everything else for the enabled project is allowed: any drush command (contrib t
 |---|---|
 | **Reaches the web** | `ddev pull`, `push`, `share`, `tunnel`, `auth`, `self-upgrade`, `add-on get`/`list` (except `--installed`), `get`, `utility download-images`/`test`. Drush site aliases (`@prod` …, except `@self`/`@none`), `sql:sync`, `rsync`, `ssh`, `pm:security`, `locale:check/update`, `self-update`, `browse`. In `exec`: `curl`, `wget`, `ssh`, `scp`, `rsync`, `nc`, `socat`, `telnet`, `ftp`, … and network `git` subcommands (`clone`, `fetch`, `pull`, `push`, `remote`, `submodule`, …). DB clients with `-h/--host`. |
 | **Host / other projects** | `poweroff`, `clean`, `delete`, `list`, `hostname`, `launch`, `mailpit`, host DB GUIs, `config global`, `--all`/`-a`, other project names as arguments, host paths outside the project (incl. via symlinks) for `import-db`/`export-db`/`import-files`, `add-on remove` (runs the add-on's removal actions on the host), `composer global`/`self-update`/`config -g`, `ddev bridge`. Unknown ddev subcommands (neither built-in nor a custom command). |
-| **Shell / eval** | `ddev ssh`; in `exec`: `bash`, `sh`, `zsh`, …, wrappers that run other programs (`env`, `sudo`, `xargs`, `timeout`, `nohup`, `awk`, `find -exec`, …), `php -r/-a`, `python -c`, `node -e`, `perl -e`, `ruby -e`, `npx`/`npm exec`/`yarn dlx`, `git -c`. Drush `php:eval`, `php:script`, `php:cli`. `composer exec`/`run-script`. SQL shell escapes (`\!`, `system`, `\o |`, `COPY … PROGRAM`). |
+| **Shell / eval** | `ddev ssh`; in `exec`: `bash`, `sh`, `zsh`, …, wrappers that run other programs (`env` except as below, `sudo`, `xargs`, `timeout`, `nohup`, `awk`, `find -exec`, …), `php -r/-a`, `python -c`, `node -e`, `perl -e`, `ruby -e`, `npx`/`npm exec`/`yarn dlx`, `git -c`. Drush `php:eval`, `php:script`, `php:cli`. `composer exec`/`run-script`. SQL shell escapes (`\!`, `system`, `\o |`, `COPY … PROGRAM`). |
 
 The same rules apply to the ddev shortcuts (`ddev php`, `ddev mysql`, `ddev npm` …) and to indirect calls
 (`ddev exec vendor/bin/drush …`, `ddev exec php vendor/bin/drush …`, `ddev exec composer …`).
+
+`ddev exec env NAME=value … <program>` sets variables for one command: `SIMPLETEST_*`, `BROWSERTEST_*`, `MINK_DRIVER_*`, `XDEBUG_MODE`, `SYMFONY_DEPRECATIONS_HELPER`.
+Other variables and `env` options are denied, because many variables can make a program run code. The
+program is checked as usual.
 
 **Drush names** are checked as drush resolves them, aliases and abbreviations included (`php:ev` is
 `php:eval`). The bridge reads the project's commands with `ddev drush list --format=json` on the first drush
@@ -65,7 +69,7 @@ deny  ddev get_dump                # ssh/rsync to the live server
   `php vendor/bin/drush`, with names and aliases resolved (`cim` is `config:import`); composer is
   `ddev composer …`; other programs are `ddev exec <name> …`, and another script run by php matches both
   `ddev exec <script> …` and the php call (`php vendor/bin/phpunit` matches `ddev exec phpunit` and
-  `ddev exec php`); a `.phar` suffix is dropped (`grumphp.phar` is `grumphp`); ddev aliases are resolved (`ddev st` is `ddev describe`). Options are ignored; write option values attached (`--file=x`), since a separate value
+  `ddev exec php`); `env NAME=value <program>` matches rules for the program and for `ddev exec env`; a `.phar` suffix is dropped (`grumphp.phar` is `grumphp`); ddev aliases are resolved (`ddev st` is `ddev describe`). Options are ignored; write option values attached (`--file=x`), since a separate value
   counts as a word.
 - The **last** matching rule wins, and a project's section comes after the global rules. A matching rule
   decides **even over the built-in denials**: `allow drush %` also opens `php:eval` and remote site aliases.

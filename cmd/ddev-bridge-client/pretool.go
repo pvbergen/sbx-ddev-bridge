@@ -230,6 +230,12 @@ func checkExec(args []shWord) string {
 				return checkDrush(args[i+1:])
 			case "mysql", "mariadb":
 				return checkMySQL(args[i+1:])
+			case "env":
+				inner, reason := unwrap("env", simpleWrappers["env"], args[i+1:])
+				if reason != "" {
+					return reason
+				}
+				return checkExec(inner)
 			}
 			return ""
 		}

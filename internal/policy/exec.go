@@ -145,6 +145,41 @@ func checkComposer(args []string) Decision {
 	return allow(nil)
 }
 
+// Variables `ddev exec env NAME=value …` may set; a trailing * matches any
+// suffix. An allowlist, because many variables make a program load or run code
+// (LD_PRELOAD, NODE_OPTIONS, GIT_SSH_COMMAND, PHP_INI_SCAN_DIR, …).
+var envAllowed = []string{"SIMPLETEST_*", "BROWSERTEST_*", "MINK_DRIVER_*", "XDEBUG_MODE", "SYMFONY_DEPRECATIONS_HELPER"}
+
+func envNameAllowed(name string) bool {
+	for _, p := range envAllowed {
+		prefix, wild := strings.CutSuffix(p, "*")
+		if name == p || wild && strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+// skipEnv returns the command that `env NAME=value… program args…` runs. Any
+// other command is returned as is. env options and other variables are denied.
+func skipEnv(cmd []string) ([]string, Decision) {
+	if base(cmd[0]) != "env" {
+		return cmd, allow(nil)
+	}
+	for i, a := range cmd[1:] {
+		name, _, assign := strings.Cut(a, "=")
+		switch {
+		case strings.HasPrefix(a, "-"):
+			return nil, deny("env %s is not allowed: only NAME=value and a program are", a)
+		case !assign:
+			return cmd[i+1:], allow(nil)
+		case !envNameAllowed(name):
+			return nil, deny("env %s=… is not allowed: only these variables can be set: %s", name, strings.Join(envAllowed, ", "))
+		}
+	}
+	return nil, deny("env without a program is not allowed")
+}
+
 // checkExec allows `ddev exec [-s SERVICE] [-d DIR] <program> args...` subject to
 // checkTool. It rewrites the call to `ddev exec --raw [flags] -- <program> args...`
 // so the container does not pass the arguments through `bash -c`.
@@ -153,7 +188,11 @@ func checkExec(p Project, argv []string) Decision {
 	if !d.Allowed {
 		return d
 	}
-	if d := checkTool(p, cmd[0], cmd[1:]); !d.Allowed {
+	prog, d := skipEnv(cmd)
+	if !d.Allowed {
+		return d
+	}
+	if d := checkTool(p, prog[0], prog[1:]); !d.Allowed {
 		return d
 	}
 	return allow(execArgv(flags, cmd))

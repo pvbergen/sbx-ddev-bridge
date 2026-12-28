@@ -59,8 +59,9 @@ func applyHostRules(p Project, argv []string, d Decision) Decision {
 // yields the same words: `drush <name> …` for drush however it is called,
 // `ddev composer …` for composer, `ddev exec <program> …`, else
 // `ddev <subcommand> …`. Options are left out. Another script run by php has
-// two forms, `ddev exec <script> …` and the php call itself; a rule matches
-// if it matches either.
+// two forms, `ddev exec <script> …` and the php call itself, and so does
+// `env NAME=value <program> …`: the program and the env call. A rule matches if
+// it matches either.
 func commandWords(p Project, argv []string) (forms [][]string, run []string, err error) {
 	cmd, args := argv[0], argv[1:]
 	canonical := cmd
@@ -78,7 +79,15 @@ func commandWords(p Project, argv []string) (forms [][]string, run []string, err
 		if !d.Allowed {
 			return nil, nil, errors.New(d.Reason)
 		}
-		forms, err = toolWords(p, c[0], c[1:], true)
+		prog, d := skipEnv(c)
+		if !d.Allowed { // only a rule for env itself can match
+			prog = c
+		}
+		forms, err = toolWords(p, prog[0], prog[1:], true)
+		if err == nil && len(prog) < len(c) {
+			env, _ := toolWords(p, c[0], c[1:], true)
+			forms = append(forms, env...)
+		}
 		return forms, execArgv(flags, c), err
 	case "composer", "php", "mysql", "mariadb", "psql", "npm", "yarn":
 		forms, err = toolWords(p, canonical, args, false)

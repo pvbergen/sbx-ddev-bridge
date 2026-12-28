@@ -53,6 +53,8 @@ func TestCommandWords(t *testing.T) {
 	for argv, want := range map[string][]string{
 		"exec php vendor/bin/phpunit --filter=X a": {"ddev exec phpunit a", "ddev exec php vendor/bin/phpunit a"},
 		"exec php8.3 -d x=1 bin/tool.php run":      {"ddev exec tool.php run", "ddev exec php8.3 bin/tool.php run"},
+		"exec env XDEBUG_MODE=off drush cr":        {"drush cache:rebuild", "ddev exec env XDEBUG_MODE=off drush cr"},
+		"exec env LD_PRELOAD=x phpunit":            {"ddev exec env LD_PRELOAD=x phpunit"},
 		"php vendor/bin/phpstan analyse":           {"ddev exec phpstan analyse", "ddev php vendor/bin/phpstan analyse"},
 	} {
 		forms, _, err := commandWords(p, strings.Fields(argv))
@@ -150,6 +152,26 @@ func TestHostAllowOverrides(t *testing.T) {
 	}
 	if d := Check(p, strings.Fields("pull x")); !d.Allowed || d.Override == "" {
 		t.Errorf("pull: %+v", d)
+	}
+}
+
+func TestHostRulesWithEnv(t *testing.T) {
+	p := withRules(t, "allow ddev exec phpunit\ndeny ddev exec phpstan\n")
+	argv := strings.Fields("exec env SIMPLETEST_DB=x vendor/bin/phpunit")
+	want := strings.Fields("exec --raw -- env SIMPLETEST_DB=x vendor/bin/phpunit")
+	if d := Check(p, argv); !d.Allowed || d.Rule == nil || !reflect.DeepEqual(d.Argv, want) {
+		t.Errorf("phpunit: %+v", d)
+	}
+	// An allow for the program doesn't lift the denial of the variable.
+	if d := Check(p, strings.Fields("exec env LD_PRELOAD=x vendor/bin/phpunit")); d.Allowed {
+		t.Errorf("LD_PRELOAD: %+v", d)
+	}
+	if d := Check(p, strings.Fields("exec env XDEBUG_MODE=off vendor/bin/phpstan")); d.Allowed || d.Rule == nil {
+		t.Errorf("phpstan: %+v", d)
+	}
+	p = withRules(t, "deny ddev exec env")
+	if d := Check(p, argv); d.Allowed || d.Rule == nil {
+		t.Errorf("deny env: %+v", d)
 	}
 }
 
